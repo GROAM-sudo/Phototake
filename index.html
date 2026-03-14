@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>CAM</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+
+:root{
+  --bg:#0d0d0d;
+  --surface:#181818;
+  --card:#1f1f1f;
+  --border:#2c2c2c;
+  --accent:#ff6b2b;
+  --accent-dim:rgba(255,107,43,0.15);
+  --text:#f0ece4;
+  --muted:#5a5a5a;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Syne',sans-serif;
+}
+
+html,body{
+  width:100%;height:100%;
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  overflow:hidden;
+  position:fixed;
+}
+
+/* ── SPLASH ── */
+#splash{
+  position:fixed;inset:0;
+  background:var(--bg);
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:32px;z-index:999;
+}
+#splash h1{
+  font-size:56px;font-weight:800;
+  letter-spacing:10px;
+  color:var(--text);
+}
+#splash h1 span{color:var(--accent);}
+#splash p{
+  font-family:var(--mono);font-size:11px;
+  color:var(--muted);letter-spacing:2px;
+  text-align:center;line-height:2;
+}
+#start-btn{
+  margin-top:8px;
+  padding:14px 48px;
+  background:var(--accent);
+  color:#fff;
+  font-family:var(--mono);
+  font-size:11px;letter-spacing:3px;
+  border:none;border-radius:40px;
+  cursor:pointer;
+  box-shadow:0 0 40px rgba(255,107,43,0.3);
+  transition:transform .15s,box-shadow .15s;
+}
+#start-btn:active{transform:scale(.96);box-shadow:0 0 20px rgba(255,107,43,0.2);}
+
+/* ── MAIN APP ── */
+#app{
+  display:flex;flex-direction:column;
+  height:100dvh;height:100vh;
+  position:relative;
+}
+
+/* ── VIEWFINDER ── */
+#vf{
+  flex:1;position:relative;
+  background:#000;overflow:hidden;
+  min-height:0;
+}
+#video{
+  width:100%;height:100%;
+  object-fit:cover;
+  display:block;
+  transition:filter .1s;
+}
+#hidden-canvas{display:none;}
+
+/* Corners overlay */
+#vf-overlay{
+  position:absolute;inset:0;
+  pointer-events:none;z-index:3;
+}
+.c{position:absolute;width:18px;height:18px;border-color:rgba(255,255,255,.5);border-style:solid;}
+.c.tl{top:16px;left:16px;border-width:1.5px 0 0 1.5px;}
+.c.tr{top:16px;right:16px;border-width:1.5px 1.5px 0 0;}
+.c.bl{bottom:16px;left:16px;border-width:0 0 1.5px 1.5px;}
+.c.br{bottom:16px;right:16px;border-width:0 1.5px 1.5px 0;}
+
+/* Top readout */
+#vf-top{
+  position:absolute;top:0;left:0;right:0;
+  padding:14px 20px;
+  display:flex;align-items:center;justify-content:space-between;
+  background:linear-gradient(to bottom,rgba(0,0,0,.55) 0%,transparent 100%);
+  z-index:4;pointer-events:none;
+}
+.vf-stat{
+  font-family:var(--mono);font-size:11px;
+  color:rgba(255,255,255,.85);letter-spacing:.5px;
+  text-align:center;
+}
+.vf-stat .label{font-size:8px;color:rgba(255,255,255,.4);display:block;margin-bottom:1px;}
+.vf-stat .val{font-weight:500;}
+
+/* Clickable top buttons */
+#btn-flip,#btn-settings{
+  pointer-events:all;
+  width:36px;height:36px;
+  border-radius:50%;
+  background:rgba(0,0,0,.4);
+  border:1px solid rgba(255,255,255,.12);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+  color:rgba(255,255,255,.8);
+  font-size:16px;
+  transition:background .15s;
+}
+#btn-flip:active,#btn-settings:active{background:rgba(255,107,43,.3);}
+
+/* Focus ring */
+#focus-ring{
+  position:absolute;
+  top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  width:52px;height:52px;
+  border:1.5px solid var(--accent);
+  border-radius:2px;
+  opacity:0;
+  pointer-events:none;
+  z-index:5;
+}
+#focus-ring.pop{animation:fpop .5s ease forwards;}
+@keyframes fpop{
+  0%{opacity:0;width:80px;height:80px;}
+  30%{opacity:1;width:52px;height:52px;}
+  80%{opacity:.7;}
+  100%{opacity:0;width:52px;height:52px;}
+}
+
+/* Shutter flash */
+#flash{
+  position:absolute;inset:0;
+  background:#fff;opacity:0;
+  pointer-events:none;z-index:10;
+}
+
+/* ── DIALS BAR ── */
+#dials{
+  background:var(--surface);
+  border-top:1px solid var(--border);
+  padding:10px 0 6px;
+  flex-shrink:0;
+}
+.dial-group{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:6px;
+}
+.dial-row{
+  display:flex;
+  align-items:center;
+  width:100%;
+  padding:0 16px;
+  gap:0;
+}
+.dial-block{
+  flex:1;
+  display:flex;flex-direction:column;
+  align-items:center;
+  gap:4px;
+}
+.dial-name{
+  font-family:var(--mono);font-size:9px;
+  color:var(--muted);letter-spacing:2px;
+  text-transform:uppercase;
+}
+.dial-current{
+  font-family:var(--mono);font-size:18px;font-weight:500;
+  color:var(--text);
+  transition:color .15s;
+}
+.dial-current.orange{color:var(--accent);}
+
+/* Swipe tape */
+.tape-wrap{
+  overflow:hidden;
+  position:relative;
+  height:28px;
+  cursor:grab;
+  user-select:none;
+}
+.tape-wrap:active{cursor:grabbing;}
+.tape{
+  display:flex;
+  align-items:center;
+  height:100%;
+  will-change:transform;
+  touch-action:none;
+}
+.tape-item{
+  flex-shrink:0;
+  width:48px;
+  text-align:center;
+  font-family:var(--mono);font-size:10px;
+  color:var(--muted);
+  transition:color .1s,transform .1s;
+  position:relative;
+  padding-top:8px;
+}
+.tape-item::before{
+  content:'';position:absolute;
+  top:0;left:50%;transform:translateX(-50%);
+  width:1px;height:5px;
+  background:var(--border);
+}
+.tape-item.active{color:var(--accent);transform:scaleX(1.05);}
+.tape-item.active::before{background:var(--accent);height:7px;}
+
+/* Center marker */
+.tape-center-line{
+  position:absolute;top:0;left:50%;
+  transform:translateX(-50%);
+  width:2px;height:100%;
+  background:rgba(255,107,43,.25);
+  pointer-events:none;
+}
+
+/* Divider */
+.dial-divider{
+  width:1px;height:40px;
+  background:var(--border);
+  margin:0 4px;
+  align-self:center;
+}
+
+/* ── ACTIONS BAR ── */
+#actions{
+  display:flex;
+  align-items:center;
+  justify-content:space-around;
+  padding:12px 24px 20px;
+  background:var(--surface);
+  flex-shrink:0;
+}
+
+/* Thumbnail */
+#thumb{
+  width:48px;height:48px;
+  border-radius:6px;
+  border:1.5px solid var(--border);
+  overflow:hidden;
+  cursor:pointer;
+  position:relative;
+  flex-shrink:0;
+}
+#thumb img{
+  width:100%;height:100%;
+  object-fit:cover;
+  opacity:0;
+  transition:opacity .3s;
+}
+#thumb-n{
+  position:absolute;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:9px;
+  color:var(--muted);
+}
+
+/* Shutter */
+#shutter{
+  width:72px;height:72px;
+  border-radius:50%;
+  background:var(--text);
+  border:3px solid rgba(255,255,255,.2);
+  outline:3px solid var(--border);
+  cursor:pointer;
+  position:relative;
+  transition:transform .1s,background .1s;
+  box-shadow:0 4px 24px rgba(0,0,0,.6);
+  flex-shrink:0;
+}
+#shutter:active{transform:scale(.9);background:#ccc;}
+#shutter::after{
+  content:'';position:absolute;inset:7px;
+  border-radius:50%;
+  border:1px solid rgba(0,0,0,.15);
+}
+
+/* EV quick tap */
+#ev-btn{
+  width:48px;height:48px;
+  border-radius:50%;
+  background:var(--card);
+  border:1.5px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:1px;
+  cursor:pointer;
+  flex-shrink:0;
+}
+#ev-btn span:first-child{font-family:var(--mono);font-size:8px;color:var(--muted);}
+#ev-btn span:last-child{font-family:var(--mono);font-size:13px;color:var(--accent);}
+
+/* ── SETTINGS DRAWER ── */
+#drawer-bg{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,0);
+  z-index:50;
+  pointer-events:none;
+  transition:background .3s;
+}
+#drawer-bg.open{background:rgba(0,0,0,.6);pointer-events:all;}
+
+#drawer{
+  position:fixed;bottom:0;left:0;right:0;
+  background:var(--surface);
+  border-top:1px solid var(--border);
+  border-radius:20px 20px 0 0;
+  z-index:51;
+  transform:translateY(100%);
+  transition:transform .35s cubic-bezier(.32,0,.67,0);
+  padding:0 0 32px;
+  max-height:80vh;
+  overflow-y:auto;
+}
+#drawer.open{transform:translateY(0);transition:transform .35s cubic-bezier(.33,1,.68,1);}
+
+#drawer-handle{
+  width:36px;height:4px;
+  background:var(--border);border-radius:2px;
+  margin:12px auto 20px;
+}
+#drawer h2{
+  font-family:var(--mono);font-size:10px;
+  letter-spacing:3px;color:var(--muted);
+  padding:0 20px 14px;
+  border-bottom:1px solid var(--border);
+  margin-bottom:20px;
+}
+
+/* Settings rows */
+.s-section{padding:0 20px;margin-bottom:20px;}
+.s-title{
+  font-family:var(--mono);font-size:9px;
+  letter-spacing:2px;color:var(--muted);
+  margin-bottom:12px;
+  text-transform:uppercase;
+}
+.s-row{
+  display:flex;align-items:center;
+  gap:12px;margin-bottom:14px;
+}
+.s-label{
+  font-family:var(--mono);font-size:10px;
+  color:var(--muted);width:44px;flex-shrink:0;
+}
+.s-val{
+  font-family:var(--mono);font-size:11px;
+  color:var(--accent);width:48px;text-align:right;
+  flex-shrink:0;
+}
+input[type=range]{
+  flex:1;-webkit-appearance:none;
+  height:2px;background:var(--border);
+  border-radius:1px;outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:18px;height:18px;border-radius:50%;
+  background:var(--accent);
+  border:2px solid var(--bg);
+  box-shadow:0 0 8px rgba(255,107,43,.3);
+}
+input[type=range]::-moz-range-thumb{
+  width:18px;height:18px;border-radius:50%;
+  background:var(--accent);border:2px solid var(--bg);
+}
+
+/* WB chips */
+.wb-chips{
+  display:flex;gap:6px;flex-wrap:wrap;
+  margin-bottom:14px;
+}
+.wb-chip{
+  font-family:var(--mono);font-size:9px;
+  padding:5px 10px;
+  border:1px solid var(--border);
+  border-radius:20px;
+  color:var(--muted);cursor:pointer;
+  transition:all .15s;letter-spacing:.5px;
+}
+.wb-chip.on{border-color:var(--accent);color:var(--accent);background:var(--accent-dim);}
+
+/* Reset btn */
+#btn-reset{
+  margin:4px 20px 0;
+  width:calc(100% - 40px);
+  padding:12px;
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:8px;
+  color:var(--muted);
+  font-family:var(--mono);font-size:10px;
+  letter-spacing:2px;cursor:pointer;
+  transition:color .15s,border-color .15s;
+}
+#btn-reset:active{color:var(--text);border-color:var(--text);}
+
+/* ── TOAST ── */
+#toast{
+  position:fixed;bottom:160px;left:50%;
+  transform:translateX(-50%);
+  background:rgba(15,15,15,.9);
+  border:1px solid var(--border);
+  padding:8px 20px;
+  font-family:var(--mono);font-size:10px;
+  color:var(--text);border-radius:20px;
+  opacity:0;pointer-events:none;
+  transition:opacity .25s;z-index:200;
+  white-space:nowrap;
+  backdrop-filter:blur(10px);
+}
+#toast.show{opacity:1;}
+</style>
+</head>
+<body>
+
+<!-- Splash -->
+<div id="splash">
+  <h1>C<span>A</span>M</h1>
+  <p>MANUAL CONTROLS<br>ISO · SPEED · APERTURE</p>
+  <button id="start-btn">OPEN CAMERA</button>
+</div>
+
+<!-- App -->
+<div id="app" style="display:none">
+
+  <!-- Viewfinder -->
+  <div id="vf">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="hidden-canvas"></canvas>
+
+    <!-- top bar -->
+    <div id="vf-top">
+      <button id="btn-flip" title="Flip camera">⇄</button>
+      <div class="vf-stat">
+        <span class="label">APERTURE</span>
+        <span class="val" id="stat-ap">ƒ/1.8</span>
+      </div>
+      <div class="vf-stat">
+        <span class="label">EV</span>
+        <span class="val" id="stat-ev">±0.0</span>
+      </div>
+      <div class="vf-stat">
+        <span class="label">WB</span>
+        <span class="val" id="stat-wb">5500K</span>
+      </div>
+      <button id="btn-settings" title="Settings">⚙</button>
+    </div>
+
+    <div id="vf-overlay">
+      <div class="c tl"></div><div class="c tr"></div>
+      <div class="c bl"></div><div class="c br"></div>
+    </div>
+    <div id="focus-ring"></div>
+    <div id="flash"></div>
+  </div>
+
+  <!-- Dials -->
+  <div id="dials">
+    <div class="dial-row">
+      <!-- ISO -->
+      <div class="dial-block">
+        <div class="dial-name">ISO</div>
+        <div class="dial-current orange" id="iso-cur">100</div>
+        <div class="tape-wrap" id="iso-tape-wrap">
+          <div class="tape-center-line"></div>
+          <div class="tape" id="iso-tape"></div>
+        </div>
+      </div>
+
+      <div class="dial-divider"></div>
+
+      <!-- Shutter -->
+      <div class="dial-block">
+        <div class="dial-name">SPEED</div>
+        <div class="dial-current" id="ss-cur">1/60</div>
+        <div class="tape-wrap" id="ss-tape-wrap">
+          <div class="tape-center-line"></div>
+          <div class="tape" id="ss-tape"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div id="actions">
+    <div id="thumb">
+      <img id="thumb-img" alt="">
+      <div id="thumb-n">—</div>
+    </div>
+    <button id="shutter"></button>
+    <div id="ev-btn">
+      <span>EV</span>
+      <span id="ev-quick">±0</span>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Drawer -->
+<div id="drawer-bg"></div>
+<div id="drawer">
+  <div id="drawer-handle"></div>
+  <h2>ADVANCED SETTINGS</h2>
+
+  <!-- White Balance -->
+  <div class="s-section">
+    <div class="s-title">White Balance</div>
+    <div class="wb-chips" id="wb-chips">
+      <div class="wb-chip" data-k="2000">Candl</div>
+      <div class="wb-chip" data-k="3200">Tungst</div>
+      <div class="wb-chip on" data-k="5500">Daylit</div>
+      <div class="wb-chip" data-k="6500">Cloud</div>
+      <div class="wb-chip" data-k="7500">Shade</div>
+    </div>
+    <div class="s-row">
+      <span class="s-label">KELVIN</span>
+      <input type="range" id="sl-wb" min="2000" max="9000" step="100" value="5500">
+      <span class="s-val" id="v-wb">5500K</span>
+    </div>
+  </div>
+
+  <!-- Exposure -->
+  <div class="s-section">
+    <div class="s-title">Exposure</div>
+    <div class="s-row">
+      <span class="s-label">EV</span>
+      <input type="range" id="sl-ev" min="-3" max="3" step="0.3" value="0">
+      <span class="s-val" id="v-ev">±0.0</span>
+    </div>
+    <div class="s-row">
+      <span class="s-label">CONT</span>
+      <input type="range" id="sl-contrast" min="50" max="150" step="1" value="100">
+      <span class="s-val" id="v-contrast">0</span>
+    </div>
+    <div class="s-row">
+      <span class="s-label">SAT</span>
+      <input type="range" id="sl-sat" min="0" max="200" step="5" value="100">
+      <span class="s-val" id="v-sat">100</span>
+    </div>
+  </div>
+
+  <!-- Look -->
+  <div class="s-section">
+    <div class="s-title">Look</div>
+    <div class="s-row">
+      <span class="s-label">GRAIN</span>
+      <input type="range" id="sl-grain" min="0" max="80" step="1" value="0">
+      <span class="s-val" id="v-grain">0%</span>
+    </div>
+    <div class="s-row">
+      <span class="s-label">VIGN</span>
+      <input type="range" id="sl-vign" min="0" max="80" step="1" value="0">
+      <span class="s-val" id="v-vign">0%</span>
+    </div>
+    <div class="s-row">
+      <span class="s-label">FADE</span>
+      <input type="range" id="sl-fade" min="0" max="60" step="1" value="0">
+      <span class="s-val" id="v-fade">0%</span>
+    </div>
+  </div>
+
+  <button id="btn-reset">RESET ALL</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── SETTINGS STATE ───────────────────────────────────────────────────────────
+const S = {
+  isoIdx: 1,        // index into ISO_VALS
+  ssIdx: 5,         // index into SS_VALS
+  ev: 0,
+  wb: 5500,
+  contrast: 100,    // 50-150 -> CSS contrast%
+  sat: 100,
+  grain: 0,
+  vignette: 0,
+  fade: 0,
+  facingMode: 'environment',
+  count: 0,
+  stream: null,
+};
+
+const ISO_VALS = [50,100,200,400,800,1600,3200,6400,12800,25600];
+const SS_VALS  = [
+  {label:'30s', ms:30000},
+  {label:'15s', ms:15000},
+  {label:'8s',  ms:8000},
+  {label:'4s',  ms:4000},
+  {label:'2s',  ms:2000},
+  {label:'1s',  ms:1000},
+  {label:'1/2', ms:500},
+  {label:'1/4', ms:250},
+  {label:'1/15',ms:67},
+  {label:'1/30',ms:33},
+  {label:'1/60',ms:17},
+  {label:'1/125',ms:8},
+  {label:'1/250',ms:4},
+  {label:'1/500',ms:2},
+  {label:'1/1000',ms:1},
+];
+
+// ─── ELEMENTS ─────────────────────────────────────────────────────────────────
+const video      = document.getElementById('video');
+const hcanvas    = document.getElementById('hidden-canvas');
+const flashEl    = document.getElementById('flash');
+const focusRing  = document.getElementById('focus-ring');
+const toastEl    = document.getElementById('toast');
+const thumbImg   = document.getElementById('thumb-img');
+const thumbN     = document.getElementById('thumb-n');
+
+// ─── START ────────────────────────────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click', async () => {
+  document.getElementById('splash').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  document.getElementById('app').style.flexDirection = 'column';
+  document.getElementById('app').style.height = '100dvh';
+  buildTapes();
+  await startCamera();
+});
+
+async function startCamera() {
+  if (S.stream) S.stream.getTracks().forEach(t => t.stop());
+  try {
+    S.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: S.facingMode, width:{ideal:1920}, height:{ideal:1080} },
+      audio: false
+    });
+    video.srcObject = S.stream;
+    await video.play();
+    toast('Ready');
+  } catch(e) {
+    toast('Camera error');
+    console.error(e);
+  }
+}
+
+document.getElementById('btn-flip').addEventListener('click', () => {
+  S.facingMode = S.facingMode === 'environment' ? 'user' : 'environment';
+  startCamera();
+});
+
+// ─── FILTER ───────────────────────────────────────────────────────────────────
+function applyFilter() {
+  const iso = ISO_VALS[S.isoIdx];
+  // Brightness: EV + ISO boost (each stop above 100 = +0.1 brightness)
+  const isoBright = 1 + Math.log2(iso / 100) * 0.08;
+  const evBright  = Math.pow(2, S.ev);
+  const bright    = Math.min(Math.max(isoBright * evBright, 0.1), 5);
+
+  // WB hue shift: warm=negative, cool=positive
+  const wbHue = ((S.wb - 5500) / 6500) * -40;
+
+  // Fade: lift blacks by reducing contrast slightly + raise brightness
+  const fadedContrast = S.contrast - S.fade * 0.4;
+  const fadedBright   = bright + S.fade * 0.006;
+
+  video.style.filter = [
+    `brightness(${fadedBright.toFixed(3)})`,
+    `contrast(${Math.round(fadedContrast)}%)`,
+    `saturate(${S.sat}%)`,
+    `hue-rotate(${wbHue.toFixed(1)}deg)`,
+  ].join(' ');
+
+  // Vignette
+  if (S.vignette > 0) {
+    const px = S.vignette * 2;
+    video.style.boxShadow = `inset 0 0 ${px}px ${px*0.4}px rgba(0,0,0,.85)`;
+  } else {
+    video.style.boxShadow = 'none';
+  }
+
+  // Update HUD
+  const iso2 = ISO_VALS[S.isoIdx];
+  document.getElementById('iso-cur').textContent = iso2 >= 1000 ? (iso2/1000).toFixed(0)+'K' : iso2;
+  document.getElementById('ss-cur').textContent  = SS_VALS[S.ssIdx].label;
+  document.getElementById('stat-ev').textContent = (S.ev >= 0 ? '+' : '') + S.ev.toFixed(1);
+  document.getElementById('stat-wb').textContent = S.wb + 'K';
+  document.getElementById('ev-quick').textContent= (S.ev >= 0 ? '+' : '') + S.ev.toFixed(1);
+}
+
+// ─── TAPE DIALS ───────────────────────────────────────────────────────────────
+function buildTapes() {
+  buildTape('iso-tape', ISO_VALS.map(v => v >= 1000 ? (v/1000).toFixed(0)+'K' : String(v)), S.isoIdx, idx => {
+    S.isoIdx = idx;
+    applyFilter();
+  });
+  buildTape('ss-tape', SS_VALS.map(v => v.label), S.ssIdx, idx => {
+    S.ssIdx = idx;
+    applyFilter();
+  });
+}
+
+function buildTape(id, items, initIdx, onChange) {
+  const tape = document.getElementById(id);
+  const wrap = tape.parentElement;
+
+  // Build items
+  items.forEach((label, i) => {
+    const el = document.createElement('div');
+    el.className = 'tape-item' + (i === initIdx ? ' active' : '');
+    el.textContent = label;
+    tape.appendChild(el);
+  });
+
+  const ITEM_W = 48;
+  let currentIdx = initIdx;
+  let startX = 0, startOff = 0, isDragging = false;
+  let offset = -initIdx * ITEM_W;
+
+  function clampIdx(i) { return Math.max(0, Math.min(items.length - 1, i)); }
+
+  function setOffset(off, animate) {
+    if (animate) tape.style.transition = 'transform .2s cubic-bezier(.25,.8,.25,1)';
+    else tape.style.transition = 'none';
+    tape.style.transform = `translateX(calc(50% - 24px + ${off}px))`;
+  }
+
+  function snapTo(idx) {
+    idx = clampIdx(idx);
+    currentIdx = idx;
+    offset = -idx * ITEM_W;
+    setOffset(offset, true);
+    tape.querySelectorAll('.tape-item').forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+    });
+    onChange(idx);
+  }
+
+  // Init position
+  setOffset(offset, false);
+
+  // Touch
+  wrap.addEventListener('touchstart', e => {
+    isDragging = true;
+    startX = e.touches[0].clientX;
+    startOff = offset;
+    tape.style.transition = 'none';
+  }, {passive:true});
+
+  wrap.addEventListener('touchmove', e => {
+    if (!isDragging) return;
+    const dx = e.touches[0].clientX - startX;
+    offset = startOff + dx;
+    setOffset(offset, false);
+    // preview active
+    const nearest = clampIdx(Math.round(-offset / ITEM_W));
+    tape.querySelectorAll('.tape-item').forEach((el, i) => {
+      el.classList.toggle('active', i === nearest);
+    });
+  }, {passive:true});
+
+  wrap.addEventListener('touchend', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    const nearest = clampIdx(Math.round(-offset / ITEM_W));
+    snapTo(nearest);
+  });
+
+  // Mouse (desktop)
+  wrap.addEventListener('mousedown', e => {
+    isDragging = true;
+    startX = e.clientX;
+    startOff = offset;
+    tape.style.transition = 'none';
+  });
+  window.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    offset = startOff + dx;
+    setOffset(offset, false);
+  });
+  window.addEventListener('mouseup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    const nearest = clampIdx(Math.round(-offset / ITEM_W));
+    snapTo(nearest);
+  });
+}
+
+// ─── EV QUICK BTN ────────────────────────────────────────────────────────────
+const evSteps = [-3,-2,-1,-0.7,-0.3,0,0.3,0.7,1,2,3];
+let evStep = 5;
+document.getElementById('ev-btn').addEventListener('click', () => {
+  evStep = (evStep + 1) % evSteps.length;
+  S.ev = evSteps[evStep];
+  document.getElementById('sl-ev').value = S.ev;
+  document.getElementById('v-ev').textContent = (S.ev >= 0 ? '+' : '') + S.ev.toFixed(1);
+  applyFilter();
+});
+
+// ─── CAPTURE ─────────────────────────────────────────────────────────────────
+document.getElementById('shutter').addEventListener('click', capturePhoto);
+
+async function capturePhoto() {
+  if (!S.stream) return;
+
+  const ms = SS_VALS[S.ssIdx].ms;
+  const shutterDelay = Math.min(ms, 120);
+
+  // Flash
+  flashEl.style.transition = `opacity ${shutterDelay * 0.001 + 0.03}s`;
+  flashEl.style.opacity = '0.9';
+  await wait(shutterDelay);
+  flashEl.style.transition = `opacity ${shutterDelay * 0.002 + 0.12}s`;
+  flashEl.style.opacity = '0';
+
+  // Focus ring
+  focusRing.classList.remove('pop');
+  void focusRing.offsetWidth;
+  focusRing.classList.add('pop');
+
+  // Draw to canvas
+  const vw = video.videoWidth  || 1280;
+  const vh = video.videoHeight || 720;
+  hcanvas.width = vw;
+  hcanvas.height = vh;
+  const ctx = hcanvas.getContext('2d');
+
+  ctx.filter = video.style.filter || 'none';
+  ctx.drawImage(video, 0, 0, vw, vh);
+
+  // Vignette
+  if (S.vignette > 0) {
+    ctx.filter = 'none';
+    const r = Math.max(vw, vh);
+    const grd = ctx.createRadialGradient(vw/2, vh/2, r*0.25, vw/2, vh/2, r*0.75);
+    grd.addColorStop(0, 'rgba(0,0,0,0)');
+    grd.addColorStop(1, `rgba(0,0,0,${S.vignette/100})`);
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, vw, vh);
+  }
+
+  // Grain
+  const iso = ISO_VALS[S.isoIdx];
+  const grainAmt = S.grain + (iso > 800 ? Math.log2(iso/800) * 12 : 0);
+  if (grainAmt > 1) {
+    const id = ctx.getImageData(0, 0, vw, vh);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random()-.5) * grainAmt;
+      d[i]   = Math.min(255,Math.max(0,d[i]+n));
+      d[i+1] = Math.min(255,Math.max(0,d[i+1]+n));
+      d[i+2] = Math.min(255,Math.max(0,d[i+2]+n));
+    }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  // Thumbnail
+  thumbImg.src = hcanvas.toDataURL('image/jpeg', 0.5);
+  thumbImg.style.opacity = '1';
+  S.count++;
+  thumbN.textContent = S.count;
+
+  // Save photo
+  const ts = new Date().toISOString().slice(0,19).replace(/[T:]/g,'-');
+  const fname = `CAM_${ts}_ISO${iso}_${SS_VALS[S.ssIdx].label.replace('/','p')}.jpg`;
+
+  hcanvas.toBlob(async blob => {
+    const file = new File([blob], fname, { type: 'image/jpeg' });
+
+    // Try Web Share API (saves to gallery on iOS/Android)
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Photo from CAM' });
+        toast(`Saved · ${S.count} shot${S.count > 1 ? 's' : ''}`);
+        return;
+      } catch(e) {
+        if (e.name !== 'AbortError') console.warn('Share failed:', e);
+        // fall through to download
+      }
+    }
+
+    // Fallback: download link
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`Saved · ${S.count} shot${S.count > 1 ? 's' : ''}`);
+  }, 'image/jpeg', 0.95);
+}
+
+// ─── SETTINGS DRAWER ─────────────────────────────────────────────────────────
+const drawer   = document.getElementById('drawer');
+const drawerBg = document.getElementById('drawer-bg');
+
+function openDrawer()  { drawer.classList.add('open');  drawerBg.classList.add('open'); }
+function closeDrawer() { drawer.classList.remove('open'); drawerBg.classList.remove('open'); }
+
+document.getElementById('btn-settings').addEventListener('click', openDrawer);
+drawerBg.addEventListener('click', closeDrawer);
+
+// Sliders
+function sl(id, valId, fmt, onFn) {
+  const el = document.getElementById(id);
+  const vEl = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    const v = parseFloat(el.value);
+    vEl.textContent = fmt(v);
+    onFn(v);
+    applyFilter();
+  });
+}
+
+sl('sl-wb', 'v-wb', v => Math.round(v)+'K', v => {
+  S.wb = Math.round(v);
+  document.getElementById('stat-wb').textContent = S.wb + 'K';
+  updateWBChips();
+});
+sl('sl-ev', 'v-ev', v => (v>=0?'+':'')+parseFloat(v).toFixed(1), v => {
+  S.ev = v;
+  document.getElementById('stat-ev').textContent = (v>=0?'+':'')+v.toFixed(1);
+  document.getElementById('ev-quick').textContent = (v>=0?'+':'')+v.toFixed(1);
+  evStep = evSteps.findIndex(e => Math.abs(e - v) < 0.05);
+  if (evStep < 0) evStep = 5;
+});
+sl('sl-contrast', 'v-contrast', v => (Math.round(v)-100>=0?'+':'')+(Math.round(v)-100), v => { S.contrast = v; });
+sl('sl-sat',      'v-sat',      v => Math.round(v),     v => { S.sat = v; });
+sl('sl-grain',    'v-grain',    v => Math.round(v)+'%', v => { S.grain = v; });
+sl('sl-vign',     'v-vign',     v => Math.round(v)+'%', v => { S.vignette = v; });
+sl('sl-fade',     'v-fade',     v => Math.round(v)+'%', v => { S.fade = v; });
+
+// WB chips
+document.querySelectorAll('.wb-chip').forEach(c => {
+  c.addEventListener('click', () => {
+    S.wb = parseInt(c.dataset.k);
+    document.getElementById('sl-wb').value = S.wb;
+    document.getElementById('v-wb').textContent = S.wb + 'K';
+    document.getElementById('stat-wb').textContent = S.wb + 'K';
+    updateWBChips();
+    applyFilter();
+  });
+});
+function updateWBChips() {
+  document.querySelectorAll('.wb-chip').forEach(c => {
+    c.classList.toggle('on', parseInt(c.dataset.k) === S.wb);
+  });
+}
+
+// Reset
+document.getElementById('btn-reset').addEventListener('click', () => {
+  S.ev = 0; S.wb = 5500; S.contrast = 100; S.sat = 100;
+  S.grain = 0; S.vignette = 0; S.fade = 0;
+  document.getElementById('sl-ev').value       = 0;
+  document.getElementById('sl-wb').value       = 5500;
+  document.getElementById('sl-contrast').value = 100;
+  document.getElementById('sl-sat').value      = 100;
+  document.getElementById('sl-grain').value    = 0;
+  document.getElementById('sl-vign').value     = 0;
+  document.getElementById('sl-fade').value     = 0;
+  ['v-ev','v-wb','v-contrast','v-sat','v-grain','v-vign','v-fade'].forEach(id => {
+    const el = document.getElementById(id);
+    if(id==='v-ev') el.textContent='±0.0';
+    else if(id==='v-wb') el.textContent='5500K';
+    else if(id==='v-contrast'||id==='v-sat') el.textContent='0';
+    else el.textContent='0%';
+  });
+  updateWBChips();
+  applyFilter();
+  toast('Reset');
+});
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// Init filters
+applyFilter();
+</script>
+</body>
+</html>
